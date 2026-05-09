@@ -1,0 +1,1 @@
+﻿[{"type":"qrcode","symbol":[{"seq":0,"data":"upi:\/\/pay?pa=mailbhavin12@oksbi&pn=mailbhavin&aid=uGICAgODPiuD5SQ","error":null}]}]

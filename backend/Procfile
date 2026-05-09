@@ -1,0 +1,1 @@
+web: sh -c "python manage.py collectstatic --noinput && python -m daphne -b 0.0.0.0 -p ${PORT:-8080} config.asgi:application"
