@@ -5,6 +5,7 @@
 @tailwind utilities;
 
 :root {
+  --app-height: 100dvh;
   color-scheme: dark;
   --motion-fast: 180ms;
   --motion-medium: 280ms;
@@ -27,6 +28,12 @@
   --font-body: "DM Sans", sans-serif;
   --font-display: "Playfair Display", serif;
   --font-accent: "Space Grotesk", sans-serif;
+}
+
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --app-height: -webkit-fill-available;
+  }
 }
 
 * {

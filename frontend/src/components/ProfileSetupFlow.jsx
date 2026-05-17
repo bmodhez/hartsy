@@ -6,6 +6,7 @@ import "react-easy-crop/react-easy-crop.css";
 
 const STEP_COUNT = 4;
 const PROFILE_SETUP_DRAFT_KEY = "vibe_profile_setup_draft";
+const MAX_PHOTO_UPLOAD_BYTES = 1 * 1024 * 1024;
 
 const HEIGHT_SELECT_OPTIONS = [
   "Under 5'0\"",
@@ -139,6 +140,21 @@ const createImage = (url) =>
     image.src = url;
   });
 
+const createImageFromBlob = (blob) =>
+  new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(image);
+    };
+    image.onerror = (error) => {
+      URL.revokeObjectURL(objectUrl);
+      reject(error);
+    };
+    image.src = objectUrl;
+  });
+
 const getCroppedFile = async (imageUrl, pixelCrop, originalFileName) => {
   const image = await createImage(imageUrl);
   const canvas = document.createElement("canvas");
@@ -174,6 +190,57 @@ const getCroppedFile = async (imageUrl, pixelCrop, originalFileName) => {
 
   const name = String(originalFileName || "profile-photo.jpg").replace(/\.[^/.]+$/, "") || "profile-photo";
   return new File([blob], `${name}-cropped.jpg`, { type: "image/jpeg" });
+};
+
+const compressImageFile = async (file, { maxBytes, maxDimension = 1024 } = {}) => {
+  if (!file || !maxBytes) return file;
+
+  const image = await createImageFromBlob(file);
+  let width = image.naturalWidth || image.width;
+  let height = image.naturalHeight || image.height;
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  width = Math.max(1, Math.round(width * scale));
+  height = Math.max(1, Math.round(height * scale));
+
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Unable to process image right now.");
+  }
+
+  let quality = 0.82;
+  let attempts = 0;
+  let outputBlob = null;
+
+  while (attempts < 10) {
+    canvas.width = width;
+    canvas.height = height;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+
+    outputBlob = await new Promise((resolve) =>
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality)
+    );
+
+    if (outputBlob && outputBlob.size <= maxBytes) {
+      break;
+    }
+
+    if (quality > 0.4) {
+      quality -= 0.12;
+    } else {
+      width = Math.max(240, Math.round(width * 0.85));
+      height = Math.max(240, Math.round(height * 0.85));
+    }
+    attempts += 1;
+  }
+
+  if (!outputBlob || outputBlob.size > maxBytes) {
+    throw new Error("Image too large. Please choose a smaller photo.");
+  }
+
+  const baseName = String(file.name || "profile-photo.jpg").replace(/\.[^/.]+$/, "") || "profile-photo";
+  return new File([outputBlob], `${baseName}-compressed.jpg`, { type: "image/jpeg" });
 };
 
 export default function ProfileSetupFlow({
@@ -358,13 +425,21 @@ export default function ProfileSetupFlow({
       return false;
     }
 
+    let compressedUploadFile = uploadFile;
+    try {
+      compressedUploadFile = await compressImageFile(uploadFile, { maxBytes: MAX_PHOTO_UPLOAD_BYTES });
+    } catch (error) {
+      setError(error?.message || "Unable to process image right now.");
+      return false;
+    }
+
     if (!apiBase) {
       setError("Photo upload endpoint is unavailable right now.");
       return false;
     }
 
     const uploadPayload = new FormData();
-    uploadPayload.append("photo", uploadFile);
+    uploadPayload.append("photo", compressedUploadFile);
 
     try {
       setPhotoUploadLoading(true);
@@ -383,9 +458,20 @@ export default function ProfileSetupFlow({
         },
         body: uploadPayload,
       });
-      const data = await response.json().catch(() => ({}));
+      const responseText = await response.text().catch(() => "");
+      let data = {};
+      if (responseText) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          data = { detail: responseText };
+        }
+      }
       if (!response.ok) {
-        const detail = String(data?.detail || "Unable to upload photo right now.");
+        let detail = String(data?.detail || responseText || "Unable to upload photo right now.");
+        if (response.status === 403 && /csrf/i.test(detail)) {
+          detail = "Session expired. Please refresh and try again.";
+        }
         setError(detail);
         return false;
       }
@@ -824,7 +910,7 @@ export default function ProfileSetupFlow({
                   </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-dashed border-white/28 bg-black/35 p-2">
                     <div className="relative mx-auto flex h-24 w-24 items-center justify-center overflow-hidden rounded-lg border border-white/18 bg-[#070d1c] sm:h-28 sm:w-28">
                       <AnimatePresence mode="popLayout" initial={false}>
@@ -1148,7 +1234,7 @@ export default function ProfileSetupFlow({
         <p className="mt-4 rounded-lg border border-neonRed/40 bg-neonRed/10 px-3 py-2 text-sm text-neonRed">{error}</p>
       )}
 
-      <div className="mt-5 flex items-center justify-end gap-3">
+      <div className="mt-5 flex flex-col-reverse items-stretch justify-end gap-3 sm:flex-row sm:items-center">
         {step === STEP_COUNT - 1 && !isFinalStepComplete && (
           <p className="mr-auto text-xs text-white/60">Select all profile detail options to complete setup.</p>
         )}
@@ -1157,7 +1243,7 @@ export default function ProfileSetupFlow({
             type="button"
             onClick={goNext}
             disabled={isStepTwoBusy}
-            className="font-accent rounded-xl border px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            className="font-accent w-full rounded-xl border px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             style={{
               borderColor: "color-mix(in srgb, var(--vibe-primary) 65%, transparent)",
               background: "color-mix(in srgb, var(--vibe-primary) 18%, transparent)",
@@ -1171,7 +1257,7 @@ export default function ProfileSetupFlow({
             type="button"
             onClick={submit}
             disabled={loading || !isFinalStepComplete}
-            className="font-accent rounded-xl border px-4 py-2 text-sm font-semibold disabled:opacity-60"
+            className="font-accent w-full rounded-xl border px-4 py-2 text-sm font-semibold disabled:opacity-60 sm:w-auto"
             style={{
               borderColor: "color-mix(in srgb, var(--vibe-primary) 65%, transparent)",
               background: "color-mix(in srgb, var(--vibe-primary) 18%, transparent)",

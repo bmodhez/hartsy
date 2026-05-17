@@ -176,14 +176,17 @@ export default function MessagesPage({
   const [chatsPanelWidth, setChatsPanelWidth] = useState(360);
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
   const [isChatsPanelCompressed, setIsChatsPanelCompressed] = useState(false);
+  const responsiveDisabled = false;
+  const resolveIsMobileLayout = () => {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth < 1024;
+  };
+
   const [isMobileChatsDrawerOpen, setIsMobileChatsDrawerOpen] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.innerWidth < 1024;
+    if (initialMatchId || initialUserId) return false;
+    return resolveIsMobileLayout();
   });
-  const [isMobileLayout, setIsMobileLayout] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.innerWidth < 1024;
-  });
+  const [isMobileLayout, setIsMobileLayout] = useState(() => resolveIsMobileLayout());
   const [isConversationActionsOpen, setIsConversationActionsOpen] = useState(false);
   const [hoveredMessageId, setHoveredMessageId] = useState(null);
   const [openMessageMenuId, setOpenMessageMenuId] = useState(null);
@@ -264,24 +267,82 @@ export default function MessagesPage({
     .trim()
     .toLowerCase();
   const isChatsRailMode = isChatsPanelCompressed && !isMobileLayout;
+  const isNarrowLayout = isMobileLayout;
+  const activeConversation = useMemo(
+    () => conversations.find((item) => Number(item.match_id) === Number(selectedMatchId)) || null,
+    [conversations, selectedMatchId]
+  );
+  const shouldShowChatPanel = !isNarrowLayout || isChatsPanelCompressed;
+  const shouldShowChatsPanel = !isNarrowLayout || !isChatsPanelCompressed;
+  const chatsPanelVisibilityClass = isNarrowLayout
+    ? shouldShowChatsPanel
+      ? "z-10 opacity-100 translate-x-0 pointer-events-auto"
+      : "z-0 opacity-0 -translate-x-3 pointer-events-none"
+    : "";
+  const chatPanelVisibilityClass = isNarrowLayout
+    ? shouldShowChatPanel
+      ? "z-10 opacity-100 translate-x-0 pointer-events-auto"
+      : "z-0 opacity-0 translate-x-3 pointer-events-none"
+    : "";
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
 
-    const onResize = () => {
-      setIsMobileLayout(window.innerWidth < 1024);
+    const mediaQuery = window.matchMedia ? window.matchMedia("(max-width: 1023px)") : null;
+    const onChange = (event) => {
+      if (typeof event?.matches === "boolean") {
+        setIsMobileLayout(event.matches);
+        return;
+      }
+      setIsMobileLayout(resolveIsMobileLayout());
     };
 
-    onResize();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    onChange(mediaQuery);
+    if (mediaQuery?.addEventListener) {
+      mediaQuery.addEventListener("change", onChange);
+    } else if (mediaQuery?.addListener) {
+      mediaQuery.addListener(onChange);
+    } else {
+      window.addEventListener("resize", onChange);
+    }
+
+    return () => {
+      if (mediaQuery?.removeEventListener) {
+        mediaQuery.removeEventListener("change", onChange);
+      } else if (mediaQuery?.removeListener) {
+        mediaQuery.removeListener(onChange);
+      } else {
+        window.removeEventListener("resize", onChange);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+
+    const setAppHeight = () => {
+      document.documentElement.style.setProperty("--app-height", `${window.innerHeight}px`);
+    };
+
+    setAppHeight();
+    window.addEventListener("resize", setAppHeight);
+    window.visualViewport?.addEventListener("resize", setAppHeight);
+
+    return () => {
+      window.removeEventListener("resize", setAppHeight);
+      window.visualViewport?.removeEventListener("resize", setAppHeight);
+    };
   }, []);
 
   useEffect(() => {
     if (!isMobileLayout) {
       setIsMobileChatsDrawerOpen(false);
+      return;
     }
-  }, [isMobileLayout]);
+    setIsMobileChatsDrawerOpen(false);
+  }, [isMobileLayout, activeConversation]);
+
+
 
   useEffect(() => {
     if (!isEmojiPickerOpen) return undefined;
@@ -546,15 +607,12 @@ export default function MessagesPage({
     processFloatingQueue();
   };
 
-  const activeConversation = useMemo(
-    () => conversations.find((item) => Number(item.match_id) === Number(selectedMatchId)) || null,
-    [conversations, selectedMatchId]
-  );
-
   useEffect(() => {
     if (!isMobileLayout) return;
     if (!activeConversation) {
       setIsMobileChatsDrawerOpen(true);
+    } else {
+      setIsMobileChatsDrawerOpen(false);
     }
   }, [activeConversation, isMobileLayout]);
 
@@ -1313,6 +1371,10 @@ export default function MessagesPage({
           }
         }
 
+        if (isMobileLayout && !preferredMatchId && !preferredUserId) {
+          return null;
+        }
+
         return nextConversations.length > 0 ? Number(nextConversations[0].match_id) : null;
       });
     } catch (err) {
@@ -1328,7 +1390,7 @@ export default function MessagesPage({
         setInboxLoading(false);
       }
     }
-  }, [initialMatchId, initialUserId, onLogout]);
+  }, [initialMatchId, initialUserId, isMobileLayout, onLogout]);
 
   const loadMessages = useCallback(
     async (matchId, { showLoader = false } = {}) => {
@@ -2672,7 +2734,16 @@ export default function MessagesPage({
   };
 
   return (
-    <main className="h-[calc(100vh-0.5rem)] bg-matte bg-grain px-3 pb-2 pt-2 text-white sm:px-4 sm:pb-3 sm:pt-3">
+    <main
+      className="bg-matte bg-grain px-3 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 text-white sm:px-4 sm:pb-3 sm:pt-3"
+      style={{
+        height: "var(--app-height, 100dvh)",
+        minHeight: "var(--app-height, 100dvh)",
+        maxHeight: "var(--app-height, 100dvh)",
+        overflow: "hidden",
+        position: "relative",
+      }}
+    >
       <section className="mx-auto h-full w-full">
         <AnimatePresence>
           {floatingNotification ? (
@@ -2692,7 +2763,7 @@ export default function MessagesPage({
                       ? { duration: 0.75, ease: "easeInOut" }
                       : { duration: 0.22, ease: "easeOut" }
                   }
-                  className="pointer-events-none fixed right-6 top-24 z-[190] w-[340px] rounded-xl border p-3 backdrop-blur-sm"
+                  className="pointer-events-none fixed left-3 right-3 top-24 z-[190] mx-auto w-[min(340px,calc(100vw-1.5rem))] rounded-xl border p-3 backdrop-blur-sm sm:left-auto sm:right-6 sm:mx-0"
                   style={{
                     borderColor: floatingUiMeta.borderColor,
                     background: floatingUiMeta.background,
@@ -2718,34 +2789,34 @@ export default function MessagesPage({
                 <button
                   type="button"
                   onClick={() => openHomeAction("now-online")}
-                  className="relative shrink-0 rounded-xl px-2.5 py-2 text-sm font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-3 sm:text-base md:px-3.5 md:text-lg"
+                  className="relative shrink-0 rounded-xl px-2 py-1.5 text-xs font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-2.5 sm:py-2 sm:text-sm lg:px-3 lg:text-base xl:px-3.5 xl:text-lg"
                 >
                   Hartsy Members
                 </button>
                 <button
                   type="button"
                   onClick={() => openHomeAction("search")}
-                  className="relative shrink-0 rounded-xl px-2.5 py-2 text-sm font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-3 sm:text-base md:px-3.5 md:text-lg"
+                  className="relative shrink-0 rounded-xl px-2 py-1.5 text-xs font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-2.5 sm:py-2 sm:text-sm lg:px-3 lg:text-base xl:px-3.5 xl:text-lg"
                 >
                   Search
                 </button>
                 <button
                   type="button"
                   onClick={() => openHomeAction("matches")}
-                  className="relative shrink-0 rounded-xl px-2.5 py-2 text-sm font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-3 sm:text-base md:px-3.5 md:text-lg"
+                  className="relative shrink-0 rounded-xl px-2 py-1.5 text-xs font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-2.5 sm:py-2 sm:text-sm lg:px-3 lg:text-base xl:px-3.5 xl:text-lg"
                 >
                   Matches
                 </button>
                 <button
                   type="button"
                   onClick={() => openHomeAction("views")}
-                  className="relative shrink-0 rounded-xl px-2.5 py-2 text-sm font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-3 sm:text-base md:px-3.5 md:text-lg"
+                  className="relative shrink-0 rounded-xl px-2 py-1.5 text-xs font-semibold text-[rgba(255,255,255,0.78)] transition duration-200 hover:text-white sm:px-2.5 sm:py-2 sm:text-sm lg:px-3 lg:text-base xl:px-3.5 xl:text-lg"
                 >
                   Views
                 </button>
                 <button
                   type="button"
-                  className="relative shrink-0 rounded-xl px-2.5 py-2 text-sm font-semibold text-white transition duration-200 sm:px-3 sm:text-base md:px-3.5 md:text-lg"
+                  className="relative shrink-0 rounded-xl px-2 py-1.5 text-xs font-semibold text-white transition duration-200 sm:px-2.5 sm:py-2 sm:text-sm lg:px-3 lg:text-base xl:px-3.5 xl:text-lg"
                 >
                   <span className="absolute inset-0 -z-10 rounded-xl border border-[#0ab0ff]/45 bg-gradient-to-r from-[#0ab0ff]/25 to-[#ff4f9d]/20 shadow-[0_0_18px_rgba(10,176,255,0.25)]" />
                   <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-[#9fdcff] shadow-[0_0_10px_rgba(159,220,255,0.85)]" />
@@ -2754,7 +2825,7 @@ export default function MessagesPage({
                 <button
                   type="button"
                   onClick={() => openHomeAction("premium-membership")}
-                  className="shrink-0 rounded-xl border px-2.5 py-2 text-sm font-semibold transition duration-200 hover:brightness-110 sm:px-3 sm:text-base md:px-3.5 md:text-lg"
+                  className="shrink-0 rounded-xl border px-2 py-1.5 text-xs font-semibold transition duration-200 hover:brightness-110 sm:px-2.5 sm:py-2 sm:text-sm lg:px-3 lg:text-base xl:px-3.5 xl:text-lg"
                   style={{
                     borderColor: "rgba(201,162,77,0.62)",
                     color: "#f5d28a",
@@ -3026,8 +3097,15 @@ export default function MessagesPage({
             </div>
           </div>
 
-          <div className={`min-h-0 flex-1 ${isMobileLayout ? "flex flex-col overflow-hidden" : "grid grid-cols-1 grid-rows-1 lg:grid-cols-[200px_minmax(0,1fr)_200px]"} gap-3 p-2 sm:gap-4 sm:p-3`}>
-            <aside className="hidden lg:flex lg:justify-center">
+          <div
+            className={`h-full min-h-0 flex-1 ${isMobileLayout ? "flex flex-col overflow-hidden" : "grid grid-cols-1 grid-rows-1 xl:grid-cols-[200px_minmax(0,1fr)_200px]"} gap-3 p-2 sm:gap-4 sm:p-3`}
+            style={
+              isMobileLayout
+                ? { height: "100%", minHeight: 0, flex: "1 1 0", overflow: "hidden" }
+                : undefined
+            }
+          >
+            <aside className="hidden 2xl:flex 2xl:justify-center">
               <ConversionSidebar
                 variant="messages"
                 showBoostCard={false}
@@ -3044,27 +3122,33 @@ export default function MessagesPage({
 
             <div
               ref={chatLayoutRef}
-              className={`relative min-h-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-black/18 ${
-                isMobileLayout ? "flex flex-col" : "grid grid-cols-1 grid-rows-1"
-              } ${isDraggingSidebar ? "" : "transition-[grid-template-columns] duration-300"} ${
-                !isMobileLayout && isChatsPanelCompressed ? "lg:grid-cols-[88px_1fr]" : ""
+              data-chat-layout
+              className={`relative h-full min-h-0 flex-1 items-stretch overflow-hidden rounded-xl border border-white/10 bg-black/18 grid grid-cols-1 grid-rows-1 ${
+                isDraggingSidebar ? "" : "transition-[grid-template-columns] duration-300"
               }`}
               style={
-                !isMobileLayout && !isChatsPanelCompressed
-                  ? { gridTemplateColumns: `${chatsPanelWidth}px 1fr` }
-                  : undefined
+                isNarrowLayout
+                  ? { gridTemplateColumns: "1fr" }
+                  : shouldShowChatPanel
+                    ? {
+                        gridTemplateColumns: `${
+                          isChatsPanelCompressed
+                            ? 88
+                            : window.innerWidth < 1280
+                              ? 280
+                              : chatsPanelWidth
+                        }px 1fr`,
+                      }
+                    : {
+                        gridTemplateColumns: "1fr",
+                      }
               }
             >
-            {isMobileLayout && isMobileChatsDrawerOpen ? (
-              <button
-                type="button"
-                aria-label="Close chats drawer"
-                onClick={() => setIsMobileChatsDrawerOpen(false)}
-                className="fixed inset-0 z-[168] bg-black/40 backdrop-blur-sm"
-              />
-            ) : null}
-
-            <aside className={`relative flex min-h-0 flex-col ${isMobileLayout ? `fixed left-0 top-0 z-[169] h-screen w-[min(82vw,320px)] min-w-[280px] max-w-[320px] border-r border-white/15 bg-[linear-gradient(175deg,rgba(8,16,32,0.98),rgba(10,14,25,0.98),rgba(25,12,36,0.96))] shadow-[0_0_50px_rgba(6,8,16,0.58)] transition-transform duration-300 ease-in-out ${isMobileChatsDrawerOpen ? "translate-x-0" : "-translate-x-full"}` : "bg-black/22 border-b border-white/10 lg:border-b-0 lg:border-r lg:border-white/10"}`}>
+            <aside
+              className={`flex min-h-0 flex-col self-stretch border-b border-white/10 bg-black/22 transition-all duration-300 ease-out lg:border-b-0 lg:border-r lg:border-white/10 ${
+                isNarrowLayout ? "absolute inset-0" : "relative"
+              } ${chatsPanelVisibilityClass}`}
+            >
               {!isMobileLayout && !isChatsPanelCompressed ? (
                 <div
                   onMouseDown={startSidebarDrag}
@@ -3074,38 +3158,24 @@ export default function MessagesPage({
               ) : null}
               <div className={`flex items-center justify-between gap-2 border-b border-white/10 ${isMobileLayout ? "px-4 py-4" : "px-3 py-3"}`}>
                 <p className="text-xs uppercase tracking-[0.14em] text-white/55">Chats</p>
-                {!isMobileLayout ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsChatsPanelCompressed((prev) => !prev)}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white/75 transition hover:border-[#0ab0ff]/45 hover:text-[#9fdcff]"
-                    title={isChatsPanelCompressed ? "Expand chats panel" : "Compress chats panel"}
-                    aria-label={isChatsPanelCompressed ? "Expand chats panel" : "Compress chats panel"}
+                <button
+                  type="button"
+                  onClick={() => setIsChatsPanelCompressed((prev) => !prev)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white/75 transition hover:border-[#0ab0ff]/45 hover:text-[#9fdcff]"
+                  title={isChatsPanelCompressed ? "Expand chats panel" : "Compress chats panel"}
+                  aria-label={isChatsPanelCompressed ? "Expand chats panel" : "Compress chats panel"}
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    className={`transition-transform duration-300 ${isChatsPanelCompressed ? "rotate-180" : ""}`}
+                    aria-hidden="true"
                   >
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      className={`transition-transform duration-300 ${isChatsPanelCompressed ? "rotate-180" : ""}`}
-                      aria-hidden="true"
-                    >
-                      <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsMobileChatsDrawerOpen(false)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white/70 transition hover:border-white/35 hover:text-white"
-                    aria-label="Close chats drawer"
-                    title="Close chats"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                )}
+                    <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
               </div>
 
               {inboxLoading ? (
@@ -3146,8 +3216,8 @@ export default function MessagesPage({
                         type="button"
                         onClick={() => {
                           setSelectedMatchId(Number(conversation.match_id));
-                          if (isMobileLayout) {
-                            setIsMobileChatsDrawerOpen(false);
+                          if (isNarrowLayout) {
+                            setIsChatsPanelCompressed(true);
                           }
                         }}
                         className={`w-full rounded-xl border p-2 transition ${isChatsRailMode ? "flex items-center justify-center" : "text-left"}`}
@@ -3230,25 +3300,20 @@ export default function MessagesPage({
               )}
             </aside>
 
-            <section className="relative flex h-full min-h-0 flex-1 flex-col">
+            {shouldShowChatPanel ? (
+              <section
+                data-chat-panel
+                className={`flex h-full min-h-0 flex-1 flex-col overflow-hidden self-stretch transition-all duration-300 ease-out ${
+                  isNarrowLayout ? "absolute inset-0" : "relative"
+                } ${chatPanelVisibilityClass}`}
+                style={
+                  isMobileLayout
+                    ? { height: "100%", minHeight: 0, flex: "1 1 0", overflow: "hidden" }
+                    : undefined
+                }
+              >
               {!activeConversation ? (
                 <div className="flex min-h-0 flex-1 flex-col">
-                  {isMobileLayout ? (
-                    <div className="px-3 pt-3">
-                      <button
-                        type="button"
-                        onClick={() => setIsMobileChatsDrawerOpen(true)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 bg-[#09162c]/92 text-white/80 transition hover:border-[#0ab0ff]/45 hover:text-[#9fdcff]"
-                        aria-label="Open chats drawer"
-                        title="Open chats"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                    </div>
-                  ) : null}
-
                   <div className="m-auto max-w-md rounded-2xl border border-white/12 bg-white/[0.03] px-6 py-5 text-center">
                     <p className="text-lg font-semibold text-white">Select a chat</p>
                     <p className="mt-1 text-sm text-white/70">Open a conversation from the left panel to start messaging.</p>
@@ -3257,29 +3322,34 @@ export default function MessagesPage({
               ) : (
                 <>
                   <header className="flex items-center gap-3 border-b border-white/10 bg-white/[0.02] px-4 py-3">
-                    {isMobileLayout ? (
+                    {isNarrowLayout ? (
                       <button
                         type="button"
-                        onClick={() => setIsMobileChatsDrawerOpen(true)}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-[#09162c]/92 text-white/80 transition hover:border-[#0ab0ff]/45 hover:text-[#9fdcff]"
-                        aria-label="Open chats drawer"
+                        onClick={() => {
+                          setIsChatsPanelCompressed(false);
+                        }}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-white/80 transition hover:border-[#0ab0ff]/45 hover:text-[#9fdcff]"
+                        aria-label="Open chats"
                         title="Open chats"
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                          <path d="m9 6 6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                       </button>
                     ) : null}
-
-                    <img loading="lazy" decoding="async"
-                      src={resolveProfileAvatar(activeConversation.other_avatar_url)}
-                      alt={activeConversationDisplayName}
-                      onError={(event) => {
-                        event.currentTarget.onerror = null;
-                        event.currentTarget.src = DEFAULT_PROFILE_PFP;
-                      }}
-                      className={`h-10 w-10 rounded-full object-cover ${isCurrentConversationBlockedByOther ? "blur-[3px] saturate-0" : ""}`}
-                    />
+                    <div className="h-10 w-10 shrink-0">
+                      <img
+                        loading="lazy"
+                        decoding="async"
+                        src={resolveProfileAvatar(activeConversation.other_avatar_url)}
+                        alt={activeConversationDisplayName}
+                        onError={(event) => {
+                          event.currentTarget.onerror = null;
+                          event.currentTarget.src = DEFAULT_PROFILE_PFP;
+                        }}
+                        className={`h-full w-full rounded-full object-cover ${isCurrentConversationBlockedByOther ? "blur-[3px] saturate-0" : ""}`}
+                      />
+                    </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-white">
                         {activeConversationDisplayName}
@@ -3482,7 +3552,7 @@ export default function MessagesPage({
                     <div ref={messagesEndRef} />
                   </div>
 
-                  <footer className="border-t border-white/10 bg-white/[0.02] px-3 py-3">
+                  <footer className="sticky bottom-0 shrink-0 border-t border-white/10 bg-[#0b1222]/92 px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
                     <div className="flex w-full items-end gap-2">
                       {isCurrentConversationBlockedByOther ? (
                         <div className="w-full rounded-xl border border-[#f5d28a]/45 bg-[linear-gradient(135deg,rgba(23,17,9,0.92),rgba(20,14,8,0.92))] px-4 py-3">
@@ -3830,10 +3900,11 @@ export default function MessagesPage({
                   </footer>
                 </>
               )}
-            </section>
+              </section>
+            ) : null}
             </div>
 
-            <aside className="hidden lg:flex lg:justify-center">
+            <aside className="hidden 2xl:flex 2xl:justify-center">
               <ConversionSidebar
                 variant="messages"
                 showBoostCard={false}

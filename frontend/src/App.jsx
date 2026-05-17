@@ -104,6 +104,18 @@ export default function App() {
       return { kind: "contact-us", profileId: null, homeAction: null };
     }
 
+    if (pathname === "/terms" || pathname === "/terms/" || pathname === "/terms-of-service" || pathname === "/terms-of-service/") {
+      return { kind: "info", pageKey: "terms-of-service" };
+    }
+
+    if (pathname === "/policy" || pathname === "/policy/" || pathname === "/privacy-policy" || pathname === "/privacy-policy/") {
+      return { kind: "info", pageKey: "privacy-policy" };
+    }
+
+    if (pathname === "/refund" || pathname === "/refund/" || pathname === "/refund-policy" || pathname === "/refund-policy/") {
+      return { kind: "info", pageKey: "refund-cancellation-policy" };
+    }
+
     if (pathname === "/payment-status" || pathname === "/payment-status/") {
       return { kind: "payment-status", profileId: null, homeAction: null };
     }
@@ -420,6 +432,20 @@ export default function App() {
   const openInfoPageWithLoader = (pageKey) => {
     if (!pageKey) return;
 
+    const legalRouteMap = {
+      "privacy-policy": "/policy",
+      "terms-of-service": "/terms",
+      "refund-cancellation-policy": "/refund",
+    };
+
+    if (legalRouteMap[pageKey]) {
+      setActiveInfoPage(null);
+      window.history.pushState({}, "", legalRouteMap[pageKey]);
+      setRoute(parseRoute(window.location.pathname, window.location.search));
+      forceScrollToTop();
+      return;
+    }
+
     if (pageKey === "contact-us") {
       setActiveInfoPage(null);
       window.history.pushState({}, "", "/contact-us");
@@ -473,6 +499,21 @@ export default function App() {
   const renderCurrentView = () => {
     if (route.kind === "not-found") {
       return <NotFoundPage onGoHome={handleGoHomeFrom404} />;
+    }
+
+    if (route.kind === "info") {
+      return (
+        <InfoPage
+          pageKey={route.pageKey || "privacy-policy"}
+          onBack={() => {
+            setActiveInfoPage(null);
+            window.history.replaceState({}, "", "/");
+            setRoute(parseRoute("/", ""));
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }}
+          onAuthRefresh={syncAuthUserFromServer}
+        />
+      );
     }
 
     if (route.kind === "profile" && authUser) {
@@ -740,7 +781,17 @@ export default function App() {
 
   return (
     <>
-      <div className={`${shellThemeClass} relative overflow-x-hidden ${isMessagesRoute ? "h-screen" : isHomeDeckRoute || isContactRoute || isAuthLandingRoute || isAdminPanelRoute ? "h-auto" : "min-h-screen"} ${isCaptureBlocked ? "anti-capture-blur" : ""}`}>
+      <div
+        className={`${shellThemeClass} relative overflow-x-hidden ${isMessagesRoute ? "min-h-screen" : isHomeDeckRoute || isContactRoute || isAuthLandingRoute || isAdminPanelRoute ? "h-auto" : "min-h-screen"} ${isCaptureBlocked ? "anti-capture-blur" : ""}`}
+        style={
+          isMessagesRoute
+            ? {
+                height: "var(--app-height, 100dvh)",
+                minHeight: "var(--app-height, 100dvh)",
+              }
+            : undefined
+        }
+      >
         {shouldShowThemeBlobs ? <div aria-hidden="true" className="cute-theme-blob cute-theme-blob-cyan" /> : null}
         {shouldShowThemeBlobs ? <div aria-hidden="true" className="cute-theme-blob cute-theme-blob-pink" /> : null}
         {shouldShowThemeBlobs ? <div aria-hidden="true" className="cute-theme-blob cute-theme-blob-gold" /> : null}

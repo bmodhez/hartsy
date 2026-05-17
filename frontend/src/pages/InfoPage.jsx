@@ -3,6 +3,8 @@ import { City, Country, State } from "country-state-city";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera } from "@mediapipe/camera_utils";
 import { FaceMesh } from "@mediapipe/face_mesh";
+import premiumQrMonthly from "../assets/129.jpg";
+import premiumQrAnnual from "../assets/899.jpg";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api";
 const API_ORIGIN = API_BASE.replace(/\/api\/?$/, "");
@@ -17,6 +19,7 @@ const NOSE_CENTER_MIN = 0.46;
 const NOSE_CENTER_MAX = 0.54;
 const EAR_CLOSED_THRESHOLD = 0.17;
 const EAR_OPEN_THRESHOLD = 0.23;
+const MAX_PHOTO_UPLOAD_BYTES = 1 * 1024 * 1024;
 
 const clampValue = (value, min, max) => Math.min(Math.max(value, min), max);
 const parseCoordinate = (value) => {
@@ -116,6 +119,72 @@ const dataUrlToFile = async (dataUrl, fileName) => {
   return new File([blob], fileName, { type: blob.type || "image/jpeg" });
 };
 
+const createImageFromBlob = (blob) =>
+  new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(blob);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(image);
+    };
+    image.onerror = (error) => {
+      URL.revokeObjectURL(objectUrl);
+      reject(error);
+    };
+    image.src = objectUrl;
+  });
+
+const compressImageFile = async (file, { maxBytes, maxDimension = 1024 } = {}) => {
+  if (!file || !maxBytes) return file;
+
+  const image = await createImageFromBlob(file);
+  let width = image.naturalWidth || image.width;
+  let height = image.naturalHeight || image.height;
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  width = Math.max(1, Math.round(width * scale));
+  height = Math.max(1, Math.round(height * scale));
+
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Unable to process image right now.");
+  }
+
+  let quality = 0.82;
+  let attempts = 0;
+  let outputBlob = null;
+
+  while (attempts < 10) {
+    canvas.width = width;
+    canvas.height = height;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+
+    outputBlob = await new Promise((resolve) =>
+      canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality)
+    );
+
+    if (outputBlob && outputBlob.size <= maxBytes) {
+      break;
+    }
+
+    if (quality > 0.4) {
+      quality -= 0.12;
+    } else {
+      width = Math.max(240, Math.round(width * 0.85));
+      height = Math.max(240, Math.round(height * 0.85));
+    }
+    attempts += 1;
+  }
+
+  if (!outputBlob || outputBlob.size > maxBytes) {
+    throw new Error("Image too large. Please choose a smaller photo.");
+  }
+
+  const baseName = String(file.name || "profile-photo.jpg").replace(/\.[^/.]+$/, "") || "profile-photo";
+  return new File([outputBlob], `${baseName}-compressed.jpg`, { type: "image/jpeg" });
+};
+
 const resolveMediaUrl = (value) => {
   const raw = String(value || "").trim();
   if (!raw) return "";
@@ -174,6 +243,15 @@ const PAGE_CONTENT = {
     title: "Terms of Service",
     subtitle: "These terms cover your use of Hartsy, payments, subscriptions, and community rules.",
     items: [],
+  },
+  "refund-cancellation-policy": {
+    title: "Refund & Cancellation Policy",
+    subtitle: "This policy explains how cancellations, returns, and refunds are handled on Hartsy.",
+    items: [
+      "Premium and Boost perks are approved during working hours only (9:00 AM - 10:00 PM).",
+      "Verification happens after payment submission; approvals are not instant outside working hours.",
+      "If you submit outside working hours, your request will be reviewed on the next working window.",
+    ],
   },
   "contact-us": {
     title: "Contact Us",
@@ -322,6 +400,227 @@ const LEGAL_CONTENT = {
           { text: "We are a platform for discovery; we do not guarantee match outcomes or the authenticity of every user." },
         ],
       },
+      {
+        title: "E. General Terms",
+        body:
+          "By accessing this webpage, you agree to be bound by these Terms and Conditions (\"Terms\") in a legally binding agreement between the Merchant (\"us\", \"we\", \"our\") and the User (\"you\", \"your\"). Please read these Terms carefully before using the Website. If you do not agree, you may not access the Platform. We may update these Terms by posting changes on the Platform; you should review them periodically. If changes are not acceptable, you should stop using the Platform.",
+      },
+      {
+        title: "F. Eligibility",
+        body:
+          "You represent and warrant that you have the right, power, and authority to agree to these Terms, to enter into a legally binding agreement, and to perform your obligations hereunder.",
+      },
+      {
+        title: "G. Definitions",
+        items: [
+          {
+            label: "Payment Instrument",
+            text:
+              "Includes credit card, debit card, bank account, prepaid payment instrument, Unified Payment Interface (UPI), Immediate Payment Service (IMPS), or any other payment methods developed or deployed by banks and financial institutions from time to time.",
+          },
+          {
+            label: "Platform",
+            text:
+              "Refers to the website or platform where the Merchant offers products or services and where a Transaction may be initiated.",
+          },
+          {
+            label: "Transaction",
+            text:
+              "Refers to the order or request placed by the User to purchase products and/or services by paying the Transaction Amount.",
+          },
+          {
+            label: "Transaction Amount",
+            text: "The amount paid by the User in connection with a Transaction.",
+          },
+          {
+            label: "User/Users",
+            text: "Any person availing the products and/or services offered on the Platform.",
+          },
+          {
+            label: "Website",
+            text: "www.instamojo.com or the mobile application.",
+          },
+        ],
+      },
+      {
+        title: "H. Merchant's Rights",
+        body:
+          "You agree that we may collect, store, and share information provided by you to deliver the products and/or services you use on our Platform and/or to contact you in relation to the same.",
+      },
+      {
+        title: "I. Your Responsibilities",
+        body:
+          "You agree to provide true, complete, and up-to-date information about yourself as required to complete Transactions. This includes personal details such as name, email address, phone number, delivery address, age, gender, and accurate payment information required for the transaction.",
+      },
+      {
+        title: "J. Prohibited Actions",
+        items: [
+          {
+            text:
+              "Systematically retrieve data or other content from the Platform to create or compile a collection, compilation, database, or directory without written permission.",
+          },
+          {
+            text:
+              "Make any unauthorized use of the Platform, including collecting usernames and/or email addresses for sending unsolicited email, or creating user accounts by automated means or under false pretenses.",
+          },
+          {
+            text:
+              "Circumvent, disable, or interfere with security-related features of the Platform or enforce limitations on the use of the Platform and/or its content.",
+          },
+          {
+            text:
+              "Trick, defraud, or mislead us and other users, including attempts to learn sensitive account information such as user passwords.",
+          },
+          {
+            text:
+              "Make improper use of support services or submit false reports of abuse or misconduct.",
+          },
+          {
+            text:
+              "Engage in automated use of the system, such as scripts to send comments or messages, or data mining, robots, or similar data gathering tools.",
+          },
+          {
+            text:
+              "Interfere with, disrupt, or create an undue burden on the Platform or networks connected to the Platform.",
+          },
+          {
+            text:
+              "Impersonate another user or person or use the username of another user.",
+          },
+          {
+            text:
+              "Use any information obtained from the Platform to harass, abuse, or harm another person.",
+          },
+          {
+            text:
+              "Use the Platform as part of any effort to compete with us or otherwise use the Platform and/or content for any revenue-generating endeavor or commercial enterprise.",
+          },
+          {
+            text:
+              "Decipher, decompile, disassemble, or reverse engineer any software comprising or making up any part of the Platform.",
+          },
+          {
+            text:
+              "Attempt to bypass any measures designed to prevent or restrict access to the Platform or any portion of it.",
+          },
+          {
+            text:
+              "Harass, annoy, intimidate, or threaten employees or agents providing any portion of the Platform.",
+          },
+          {
+            text:
+              "Copy or adapt the Platform's software, including but not limited to Flash, PHP, HTML, JavaScript, or other code.",
+          },
+          {
+            text:
+              "Upload or transmit (or attempt to upload or transmit) viruses, Trojan horses, or other material, including excessive use of capital letters and spamming, that interferes with any party's uninterrupted use of the Platform.",
+          },
+          {
+            text:
+              "Disparage, tarnish, or otherwise harm us and/or the Platform.",
+          },
+          {
+            text: "Use the Platform in a manner inconsistent with applicable laws or regulations.",
+          },
+        ],
+      },
+      {
+        title: "K. Limitation of Liability",
+        body:
+          "If a defective product or deficient service is received, the only recourse is to initiate the refund process subject to these Terms. We disclaim liability for losses. The User shall indemnify and hold harmless the Merchant and its affiliates, agents, and representatives from claims, liabilities, losses, damages, injuries, costs, and expenses arising out of any breach or alleged breach of these Terms by the User.",
+      },
+      {
+        title: "L. Guidelines for Reviews",
+        body:
+          "We may provide areas to leave reviews or ratings. When posting a review, you must comply with the following criteria:",
+        items: [
+          { text: "You should have firsthand experience with the person or entity being reviewed." },
+          { text: "Reviews should not contain offensive profanity, abusive, racist, offensive, or hate language." },
+          { text: "Reviews should not contain discriminatory references based on religion, race, gender, national origin, age, marital status, sexual orientation, or disability." },
+          { text: "Reviews should not contain references to illegal activity." },
+          { text: "You should not be affiliated with competitors if posting negative reviews." },
+          { text: "You should not make conclusions about the legality of conduct." },
+          { text: "You may not post false or misleading statements." },
+          { text: "You may not organize campaigns encouraging others to post reviews, whether positive or negative." },
+          { text: "We may accept, reject, or remove reviews at our sole discretion." },
+          { text: "Reviews are not endorsed by us and do not necessarily represent our views or those of our partners." },
+          { text: "We assume no liability for any review or claims, liabilities, or losses resulting from any review." },
+          {
+            text:
+              "By posting a review, you grant us a perpetual, non-exclusive, worldwide, royalty-free, fully paid, assignable, and sublicensable right to reproduce, modify, translate, transmit, display, perform, and distribute review content.",
+          },
+        ],
+      },
+      {
+        title: "M. Governing Laws & Dispute Resolution",
+        body:
+          "These Terms and their subject matter are governed by the laws of India. Courts of India have exclusive jurisdiction. Any dispute or claim (\"Dispute\") shall be referred to and finally resolved by arbitration in Bengaluru in accordance with the Arbitration and Conciliation Act, 1996. Within 30 days of a notice of Dispute, the parties shall mutually agree on a sole arbitrator; failing which, the sole arbitrator shall be appointed in accordance with the Act. The seat of arbitration shall be India and proceedings shall be in English. The parties shall keep arbitration confidential except as required by law. The decision of the arbitrator shall be final and binding. This does not prevent either party from seeking injunctive relief from courts in Bengaluru. Arbitration costs shall be borne as determined by the arbitrator, with each party bearing its own costs until reimbursed as directed in the award.",
+      },
+      {
+        title: "N. Grievance Redressal",
+        body:
+          "If you have any question or complaint about any product or service, or a Transaction (including double debit, fraudulent or unauthorized transaction, refund requests, etc.), you may reach out here.",
+      },
+      {
+        title: "O. Disclaimer",
+        items: [
+          {
+            text:
+              "By initiating a Transaction, you enter a legally binding contract to purchase products and/or services and shall pay the price through legitimate sources and accepted Payment Instruments.",
+          },
+          { text: "Provide accurate payment details to the secure payment system." },
+          {
+            text:
+              "Information may be utilized or shared with third parties if required for fraud verifications or by law, regulation, or court order.",
+          },
+          {
+            text:
+              "We disclaim liabilities arising from unauthorized use of a User's Payment Instrument.",
+          },
+          { text: "All payments are undertaken at your own risk and volition." },
+          {
+            text:
+              "We are not liable for loss or damage arising due to decline of authorization, malfunctions, errors, or unscrupulous activities.",
+          },
+          {
+            text:
+              "If you receive a user identification code, order ID, password, or other security information, you must treat it as confidential and not disclose it.",
+          },
+          { text: "Content on our Platform is for general information only and does not amount to advice." },
+          {
+            text:
+              "Links to third-party websites are provided for information and should not be interpreted as approval by us.",
+          },
+          {
+            text:
+              "Information and materials uploaded by other users have not been verified or approved by us; their views do not represent our views or values.",
+          },
+          {
+            text:
+              "We do not guarantee that the Platform will be secure or free from bugs or viruses; you are responsible for your own security configuration and virus protection.",
+          },
+        ],
+      },
+    ],
+  },
+  "refund-cancellation-policy": {
+    updated: "May 2026",
+    sections: [
+      {
+        title: "Refund & Cancellation Policy",
+        body:
+          "Upon completing a Transaction, you enter into a legally binding and enforceable agreement with us to purchase the product and/or service. After this point, the User may cancel the Transaction unless it has been specifically provided for on the Platform. In such cases, cancellation will be subject to the terms mentioned on the Platform. We retain discretion in approving any cancellation requests and may ask for additional details before approving any requests.",
+      },
+      {
+        title: "Returns & Refunds",
+        body:
+          "Once you have received the product and/or service, the only event where you can request a replacement, return, or refund is if the product and/or service does not match the description mentioned on the Platform. Any request for refund must be submitted within three days from the date of the Transaction or such number of days prescribed on the Platform, which shall in no event be less than three days.",
+      },
+      {
+        title: "How to Request a Refund",
+        body:
+          "A User may submit a claim for a refund by raising a ticket here or contacting us at seller+837151a03c714f0bb0089908351a3da4@instamojo.com and providing a clear and specific reason for the refund request, including the exact terms that have been violated, along with any proof, if required. Whether a refund will be provided will be determined by us, and we may ask for additional details before approving any requests.",
+      },
     ],
   },
 };
@@ -409,6 +708,8 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const videoRef = useRef(null);
   const faceMeshRef = useRef(null);
   const cameraRef = useRef(null);
+  const fallbackStreamRef = useRef(null);
+  const fallbackRafRef = useRef(0);
   const stepHoldRef = useRef(0);
   const stepIndexRef = useRef(0);
   const blinkClosedRef = useRef(false);
@@ -417,6 +718,7 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const [isPremiumCheckoutOpen, setIsPremiumCheckoutOpen] = useState(false);
   const [selectedPremiumPayment, setSelectedPremiumPayment] = useState("");
   const [paypalCopied, setPaypalCopied] = useState(false);
+  const [gpayCopied, setGpayCopied] = useState(false);
   const [premiumTransactionId, setPremiumTransactionId] = useState("");
   const [premiumSubmissionError, setPremiumSubmissionError] = useState("");
   const [premiumSubmissionInfo, setPremiumSubmissionInfo] = useState("");
@@ -427,6 +729,7 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const [premiumHistoryPage, setPremiumHistoryPage] = useState(1);
   const [showPremiumSubmitSuccessPopup, setShowPremiumSubmitSuccessPopup] = useState(false);
   const [showPremiumSubmitFailurePopup, setShowPremiumSubmitFailurePopup] = useState(false);
+  const [showPremiumTimingNotice, setShowPremiumTimingNotice] = useState(false);
   const [premiumSubmitSuccessMessage, setPremiumSubmitSuccessMessage] = useState(
     "Submitted for verification successfully. Please wait, you will be notified shortly."
   );
@@ -435,7 +738,8 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   );
   const premiumSubmitSuccessTimerRef = useRef(null);
   const premiumSubmitFailureTimerRef = useRef(null);
-  const razorpayScriptPromiseRef = useRef(null);
+  const premiumTimingNoticeTimerRef = useRef(null);
+  const gpayUpiId = "mailbhavin12@oksbi";
 
   const normalizeProfileSnapshot = (form) => {
     const interests = Array.isArray(form?.interests) ? form.interests.map((item) => String(item || "")).sort() : [];
@@ -473,7 +777,8 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const isMySubscriptionsPage = pageKey === "my-subscriptions";
   const isEditInfoPage = pageKey === "edit-info";
   const isUploadPicsPage = pageKey === "upload-pics";
-  const isLegalPage = pageKey === "privacy-policy" || pageKey === "terms-of-service";
+  const isLegalPage =
+    pageKey === "privacy-policy" || pageKey === "terms-of-service" || pageKey === "refund-cancellation-policy";
   const descriptionWordCount = useMemo(() => {
     return (contactForm.description.trim().match(/\S+/g) || []).length;
   }, [contactForm.description]);
@@ -512,7 +817,9 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const premiumAmountNumeric = premiumBillingCycle === "monthly" ? 129 : 899;
   const premiumAmountLabel = `INR ${premiumAmountNumeric}/-`;
   const paypalAmountLabel = premiumBillingCycle === "monthly" ? "1.49$" : "9.99$";
-  const checkoutAmountLabel = selectedPremiumPayment === "paypal" ? paypalAmountLabel : premiumAmountLabel;
+  const gpayAmountLabel = premiumAmountLabel;
+  const premiumQrImage = premiumBillingCycle === "monthly" ? premiumQrMonthly : premiumQrAnnual;
+  const checkoutAmountLabel = selectedPremiumPayment === "paypal" ? paypalAmountLabel : gpayAmountLabel;
   const hasPendingPremiumSubmission = latestPremiumSubmission?.status === "pending";
   const premiumSubmissionStatusLabel =
     latestPremiumSubmission?.status === "approved"
@@ -640,9 +947,17 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const openPremiumCheckout = () => {
     setIsPremiumCheckoutOpen(true);
     setPaypalCopied(false);
+    setGpayCopied(false);
     setPremiumSubmissionError("");
     setPremiumSubmissionInfo("");
-    setSelectedPremiumPayment("razorpay");
+    setSelectedPremiumPayment("");
+    setShowPremiumTimingNotice(true);
+    if (premiumTimingNoticeTimerRef.current) {
+      window.clearTimeout(premiumTimingNoticeTimerRef.current);
+    }
+    premiumTimingNoticeTimerRef.current = window.setTimeout(() => {
+      setShowPremiumTimingNotice(false);
+    }, 4000);
     setPremiumSubmitSuccessMessage("Submitted for verification successfully. Please wait, you will be notified shortly.");
     setShowPremiumSubmitFailurePopup(false);
   };
@@ -650,6 +965,7 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
   const closePremiumCheckout = () => {
     setIsPremiumCheckoutOpen(false);
     setPaypalCopied(false);
+    setGpayCopied(false);
     setPremiumTransactionId("");
     setPremiumSubmissionError("");
     setPremiumSubmissionInfo("");
@@ -660,13 +976,14 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
     const normalizedMethod = String(method || "").trim().toLowerCase();
     setSelectedPremiumPayment(normalizedMethod);
     setPaypalCopied(false);
+    setGpayCopied(false);
     setPremiumTransactionId("");
     setPremiumSubmissionError("");
     setPremiumSubmissionInfo(
       normalizedMethod === "paypal"
         ? "After sending payment on PayPal, enter transaction ID below and submit for verification."
-        : normalizedMethod === "razorpay"
-          ? "You will be redirected to Razorpay to complete the payment."
+        : normalizedMethod === "gpay"
+          ? "After sending payment on GPay, enter transaction ID below and submit for verification."
           : ""
     );
   };
@@ -681,154 +998,12 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
     }
   };
 
-  const loadRazorpayScript = () => {
-    if (typeof window === "undefined") {
-      return Promise.reject(new Error("Razorpay unavailable on server."));
-    }
-    if (window.Razorpay) {
-      return Promise.resolve(true);
-    }
-    if (razorpayScriptPromiseRef.current) {
-      return razorpayScriptPromiseRef.current;
-    }
-    razorpayScriptPromiseRef.current = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.async = true;
-      script.onload = () => resolve(true);
-      script.onerror = () => reject(new Error("Unable to load Razorpay checkout."));
-      document.body.appendChild(script);
-    });
-    return razorpayScriptPromiseRef.current;
-  };
-
-  const openRazorpayCheckout = async () => {
-    setPremiumSubmissionError("");
-    setPremiumSubmissionInfo("");
-
-    setIsPremiumSubmitting(true);
+  const copyGpayAddress = async () => {
     try {
-      await loadRazorpayScript();
-
-      const csrfToken = await ensureCsrfToken();
-      const response = await fetch(`${API_BASE}/accounts/payments/razorpay/order/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
-        },
-        credentials: "include",
-        body: JSON.stringify({
-          payment_for: "premium",
-          billing_cycle: premiumBillingCycle,
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(typeof data?.detail === "string" ? data.detail : "Unable to create Razorpay order.");
-      }
-
-      const options = {
-        key: String(data?.key_id || ""),
-        order_id: String(data?.order_id || ""),
-        amount: Number(data?.amount || 0),
-        currency: String(data?.currency || "INR"),
-        name: String(data?.name || "Hartsy"),
-        description: String(data?.description || "Hartsy Premium"),
-        image: String(data?.image || ""),
-        handler: async (responsePayload) => {
-          try {
-            const verifyResponse = await fetch(`${API_BASE}/accounts/payments/razorpay/verify/`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
-              },
-              credentials: "include",
-              body: JSON.stringify({
-                payment_for: "premium",
-                billing_cycle: premiumBillingCycle,
-                razorpay_order_id: responsePayload.razorpay_order_id,
-                razorpay_payment_id: responsePayload.razorpay_payment_id,
-                razorpay_signature: responsePayload.razorpay_signature,
-              }),
-            });
-
-            const verifyData = await verifyResponse.json().catch(() => ({}));
-            if (!verifyResponse.ok) {
-              throw new Error(typeof verifyData?.detail === "string" ? verifyData.detail : "Payment verification failed.");
-            }
-
-            setLatestPremiumSubmission(verifyData?.submission || null);
-            setIsPremiumMember(Boolean(verifyData?.is_premium_member));
-            setPremiumSubmitSuccessMessage("Payment successful. Your premium is now active.");
-            setShowPremiumSubmitSuccessPopup(true);
-
-            if (premiumSubmitSuccessTimerRef.current) {
-              window.clearTimeout(premiumSubmitSuccessTimerRef.current);
-            }
-
-            premiumSubmitSuccessTimerRef.current = window.setTimeout(() => {
-              setShowPremiumSubmitSuccessPopup(false);
-              closePremiumCheckout();
-              if (typeof onBack === "function") {
-                onBack();
-              }
-            }, 2200);
-          } catch (verifyErr) {
-            const errorMessage = String(verifyErr?.message || "").trim();
-            setPremiumSubmissionError(errorMessage || "Payment verification failed.");
-            setPremiumSubmitFailureMessage(
-              errorMessage ? `${errorMessage} 😞💔` : "Please check details and try again. 😞💔"
-            );
-            setShowPremiumSubmitFailurePopup(true);
-            if (premiumSubmitFailureTimerRef.current) {
-              window.clearTimeout(premiumSubmitFailureTimerRef.current);
-            }
-            premiumSubmitFailureTimerRef.current = window.setTimeout(() => {
-              setShowPremiumSubmitFailurePopup(false);
-            }, 2400);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setPremiumSubmissionInfo("Payment cancelled.");
-          },
-        },
-      };
-
-      const razorpay = new window.Razorpay(options);
-      razorpay.on("payment.failed", (event) => {
-        const errorMessage = String(event?.error?.description || "Payment failed.").trim();
-        setPremiumSubmissionError(errorMessage || "Payment failed.");
-        setPremiumSubmitFailureMessage(
-          errorMessage ? `${errorMessage} 😞💔` : "Please check details and try again. 😞💔"
-        );
-        setShowPremiumSubmitFailurePopup(true);
-        if (premiumSubmitFailureTimerRef.current) {
-          window.clearTimeout(premiumSubmitFailureTimerRef.current);
-        }
-        premiumSubmitFailureTimerRef.current = window.setTimeout(() => {
-          setShowPremiumSubmitFailurePopup(false);
-        }, 2400);
-      });
-      razorpay.open();
-    } catch (err) {
-      const errorMessage = String(err?.message || "").trim();
-      setPremiumSubmissionError(errorMessage || "Unable to initiate Razorpay payment.");
-      setPremiumSubmitFailureMessage(
-        errorMessage ? `${errorMessage} 😞💔` : "Please check details and try again. 😞💔"
-      );
-      setShowPremiumSubmitFailurePopup(true);
-      if (premiumSubmitFailureTimerRef.current) {
-        window.clearTimeout(premiumSubmitFailureTimerRef.current);
-      }
-      premiumSubmitFailureTimerRef.current = window.setTimeout(() => {
-        setShowPremiumSubmitFailurePopup(false);
-      }, 2400);
-    } finally {
-      setIsPremiumSubmitting(false);
+      await navigator.clipboard.writeText(gpayUpiId);
+      setGpayCopied(true);
+    } catch {
+      setGpayCopied(false);
     }
   };
 
@@ -845,7 +1020,7 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
 
     setIsPremiumSubmitting(true);
     try {
-      const selectedMethod = "paypal";
+      const selectedMethod = selectedPremiumPayment === "gpay" ? "payu" : "paypal";
       const csrfToken = getCookieValue("csrftoken");
       const response = await fetch(`${API_BASE}/accounts/me/premium/submissions/`, {
         method: "POST",
@@ -946,6 +1121,16 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
     if (cameraRef.current) {
       cameraRef.current.stop();
       cameraRef.current = null;
+    }
+
+    if (fallbackRafRef.current) {
+      cancelAnimationFrame(fallbackRafRef.current);
+      fallbackRafRef.current = 0;
+    }
+
+    if (fallbackStreamRef.current) {
+      fallbackStreamRef.current.getTracks().forEach((track) => track.stop());
+      fallbackStreamRef.current = null;
     }
 
     if (faceMeshRef.current) {
@@ -1102,28 +1287,13 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
     setIsCameraLoading(true);
     setCameraError("");
     setFaceStatus("");
-
-    const faceMesh = new FaceMesh({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`,
-    });
-    faceMesh.setOptions({
-      maxNumFaces: 1,
-      refineLandmarks: true,
-      minDetectionConfidence: 0.6,
-      minTrackingConfidence: 0.6,
-    });
-    faceMesh.onResults((results) => {
-      if (cancelled) return;
-      const landmarks = results?.multiFaceLandmarks?.[0];
-      if (!landmarks) {
-        setFaceStatus("No face detected");
-        stepHoldRef.current = 0;
-        return;
+    const requestCameraAccess = async () => {
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        throw new Error("Camera API not supported");
       }
-      setFaceStatus("Face detected");
-      handleLivenessStep(landmarks);
-    });
-    faceMeshRef.current = faceMesh;
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((track) => track.stop());
+    };
 
     const startCamera = async () => {
       const videoElement = videoRef.current;
@@ -1133,14 +1303,45 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
         return;
       }
 
+      const isMobileDevice = /android|iphone|ipad|ipod|mobile/i.test(
+        typeof navigator !== "undefined" ? navigator.userAgent : ""
+      );
+      const cameraSize = isMobileDevice ? { width: 640, height: 480 } : { width: 720, height: 540 };
+      const fallbackConstraints = {
+        width: { ideal: cameraSize.width },
+        height: { ideal: cameraSize.height },
+        facingMode: "user",
+      };
+
+      const startFallbackCamera = async () => {
+        if (!navigator?.mediaDevices?.getUserMedia) return false;
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: fallbackConstraints });
+          fallbackStreamRef.current = stream;
+          videoElement.srcObject = stream;
+          await videoElement.play().catch(() => {});
+
+          const sendFrame = async () => {
+            if (cancelled) return;
+            if (faceMeshRef.current) {
+              await faceMeshRef.current.send({ image: videoElement });
+            }
+            fallbackRafRef.current = requestAnimationFrame(sendFrame);
+          };
+          fallbackRafRef.current = requestAnimationFrame(sendFrame);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
       try {
         const camera = new Camera(videoElement, {
           onFrame: async () => {
             if (!faceMeshRef.current) return;
             await faceMeshRef.current.send({ image: videoElement });
           },
-          width: 720,
-          height: 540,
+          ...cameraSize,
         });
         cameraRef.current = camera;
         await camera.start();
@@ -1149,13 +1350,128 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
         }
       } catch (error) {
         if (!cancelled) {
-          setCameraError("Camera permission denied or unavailable.");
+          const errorName = error?.name || "";
+          const liveTrack = videoElement?.srcObject?.getVideoTracks?.()[0];
+          if (liveTrack?.readyState === "live") {
+            setCameraError("");
+            setIsCameraLoading(false);
+            return;
+          }
+          const fallbackStarted = await startFallbackCamera();
+          if (fallbackStarted) {
+            setCameraError("");
+            setIsCameraLoading(false);
+            return;
+          }
+          if (errorName === "NotReadableError") {
+            setCameraError("Camera is already in use. Close other apps and retry.");
+          } else if (errorName === "NotFoundError") {
+            setCameraError("No camera found on this device.");
+          } else if (errorName === "NotAllowedError" || errorName === "SecurityError") {
+            setCameraError("Camera permission denied. Please allow camera access.");
+          } else if (errorName === "OverconstrainedError") {
+            setCameraError("Camera resolution not supported. Try another device.");
+          } else if (errorName === "AbortError") {
+            setCameraError("Camera start was interrupted. Please retry.");
+          } else {
+            setCameraError("Unable to start camera. Please try again.");
+          }
           setIsCameraLoading(false);
         }
       }
     };
 
-    startCamera();
+    const loadFaceMeshScript = () => {
+      if (typeof window !== "undefined" && window.FaceMesh) {
+        return Promise.resolve();
+      }
+
+      return new Promise((resolve, reject) => {
+        if (typeof document === "undefined") {
+          reject(new Error("Document not available"));
+          return;
+        }
+
+        const existing = document.querySelector('script[data-mediapipe="face-mesh"]');
+        if (existing) {
+          existing.addEventListener("load", resolve, { once: true });
+          existing.addEventListener("error", reject, { once: true });
+          return;
+        }
+
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js";
+        script.async = true;
+        script.defer = true;
+        script.dataset.mediapipe = "face-mesh";
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Failed to load FaceMesh script"));
+        document.head.appendChild(script);
+      });
+    };
+
+    const initVerification = async () => {
+      try {
+        await requestCameraAccess();
+      } catch (error) {
+        if (cancelled) return;
+        const errorName = error?.name || "";
+        if (errorName === "NotAllowedError") {
+          setCameraError("Camera permission denied. Please allow camera access.");
+        } else if (errorName === "NotFoundError") {
+          setCameraError("No camera found on this device.");
+        } else {
+          setCameraError("Unable to access camera. Please try again.");
+        }
+        setIsCameraLoading(false);
+        return;
+      }
+
+      let faceMesh;
+      try {
+        if (typeof FaceMesh !== "function") {
+          await loadFaceMeshScript();
+        }
+
+        const FaceMeshConstructor =
+          typeof FaceMesh === "function" ? FaceMesh : typeof window !== "undefined" ? window.FaceMesh : null;
+        if (typeof FaceMeshConstructor !== "function") {
+          throw new Error("FaceMesh not available");
+        }
+
+        faceMesh = new FaceMeshConstructor({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`,
+        });
+        faceMesh.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: true,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.6,
+        });
+        faceMesh.onResults((results) => {
+          if (cancelled) return;
+          const landmarks = results?.multiFaceLandmarks?.[0];
+          if (!landmarks) {
+            setFaceStatus("No face detected");
+            stepHoldRef.current = 0;
+            return;
+          }
+          setFaceStatus("Face detected");
+          handleLivenessStep(landmarks);
+        });
+        faceMeshRef.current = faceMesh;
+      } catch (error) {
+        if (!cancelled) {
+          setCameraError("Face verification not supported on this device.");
+          setIsCameraLoading(false);
+        }
+        return;
+      }
+
+      await startCamera();
+    };
+
+    initVerification();
 
     return () => {
       cancelled = true;
@@ -1487,6 +1803,10 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
       if (premiumSubmitFailureTimerRef.current) {
         window.clearTimeout(premiumSubmitFailureTimerRef.current);
         premiumSubmitFailureTimerRef.current = null;
+      }
+      if (premiumTimingNoticeTimerRef.current) {
+        window.clearTimeout(premiumTimingNoticeTimerRef.current);
+        premiumTimingNoticeTimerRef.current = null;
       }
     };
   }, []);
@@ -1952,8 +2272,9 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
       const csrfToken = getCookieValue("csrftoken");
       const safeFileName = selectedPhotoName.replace(/\s+/g, "-") || "profile-photo.jpg";
       const photoFile = await dataUrlToFile(croppedPhotoPreview, safeFileName);
+      const compressedFile = await compressImageFile(photoFile, { maxBytes: MAX_PHOTO_UPLOAD_BYTES });
       const formData = new FormData();
-      formData.append("photo", photoFile);
+      formData.append("photo", compressedFile);
 
       const response = await fetch(`${API_BASE}/accounts/me/photos/upload/`, {
         method: "POST",
@@ -1964,9 +2285,21 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
         body: formData,
       });
 
-      const data = await response.json().catch(() => ({}));
+      const responseText = await response.text().catch(() => "");
+      let data = {};
+      if (responseText) {
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          data = { detail: responseText };
+        }
+      }
       if (!response.ok) {
-        throw new Error(typeof data?.detail === "string" ? data.detail : "Unable to upload photo right now.");
+        let detail = String(data?.detail || responseText || "Unable to upload photo right now.");
+        if (response.status === 403 && /csrf/i.test(detail)) {
+          detail = "Session expired. Please refresh and try again.";
+        }
+        throw new Error(detail);
       }
 
       setLatestPhotoSubmission(data?.submission || null);
@@ -2666,6 +2999,20 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
                         </div>
                       </motion.div>
 
+                      {showPremiumTimingNotice ? (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.22 }}
+                          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/55 backdrop-blur-sm"
+                        >
+                          <div className="max-w-md rounded-xl border border-[#f5d28a]/70 bg-[#2a200d]/95 px-4 py-3 text-center text-xs text-[#f5d28a] shadow-[0_0_18px_rgba(245,210,138,0.25)]">
+                            Your premium perks will get approved on working times i.e 9:00 AM - 10 PM*
+                          </div>
+                        </motion.div>
+                      ) : null}
+
                       <motion.div
                         variants={PREMIUM_STAGGER_VARIANTS}
                         initial="hidden"
@@ -2675,21 +3022,21 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
                         <motion.button
                           type="button"
                           variants={PREMIUM_LINE_VARIANTS}
-                          onClick={() => selectPremiumPayment("razorpay")}
+                          onClick={() => selectPremiumPayment("gpay")}
                           className={`rounded-xl border px-4 py-4 text-left transition hover:brightness-110 ${
-                            selectedPremiumPayment === "razorpay"
+                            selectedPremiumPayment === "gpay"
                               ? "border-[#0ab0ff]/70 bg-[linear-gradient(135deg,rgba(10,176,255,0.18),rgba(10,176,255,0.08))]"
                               : "border-white/15 bg-black/30"
                           }`}
                         >
                           <div className="flex items-center justify-between">
-                            <p className="text-sm font-semibold text-white">Razorpay</p>
+                            <p className="text-sm font-semibold text-white">GPay</p>
                             <span className="rounded-full border border-[#0ab0ff]/60 bg-[#0ab0ff]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#bfeaff]">
                               Recommended
                             </span>
                           </div>
                           <p className="mt-2 text-xs text-white/70">
-                            Pay securely via Razorpay. Card, UPI, and netbanking supported.
+                            Pay via GPay UPI and submit transaction ID for verification.
                           </p>
                         </motion.button>
                         <motion.button
@@ -2714,36 +3061,80 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
                         </motion.button>
                       </motion.div>
 
-                      <div className="mt-5 rounded-xl border border-[#6b4f23]/60 bg-black/35 p-5">
-                        <AnimatePresence mode="wait" initial={false}>
-                          {selectedPremiumPayment === "razorpay" ? (
-                            <motion.div
-                              key="premium-checkout-razorpay"
-                              initial={{ opacity: 0, y: 12, filter: "blur(2px)" }}
-                              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                              exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
-                              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                              className="flex flex-col items-center gap-3 text-center"
-                            >
-                              <p className="text-sm font-semibold text-[#f6d79b]">Razorpay</p>
-                              <p className="text-xs text-[#d6bd90]">Pay securely with Razorpay. Amount shown below.</p>
-                              <button
-                                type="button"
-                                onClick={openRazorpayCheckout}
-                                disabled={isPremiumSubmitting}
-                                className="mt-2 rounded-lg border border-[#a77c33] bg-[linear-gradient(120deg,#2a1a08,#120c06)] px-5 py-2.5 text-sm font-semibold text-[#f5d593] transition hover:brightness-110"
+                      {selectedPremiumPayment ? (
+                        <div className="mt-5 rounded-xl border border-[#6b4f23]/60 bg-black/35 p-5">
+                          <AnimatePresence mode="wait" initial={false}>
+                            {selectedPremiumPayment === "gpay" ? (
+                              <motion.div
+                                key="premium-checkout-gpay"
+                                initial={{ opacity: 0, y: 12, filter: "blur(2px)" }}
+                                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                                exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
+                                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                                className="flex flex-col items-center gap-4 text-center pt-1"
                               >
-                                {isPremiumSubmitting ? "Processing..." : `Pay ${premiumAmountLabel}`}
-                              </button>
+                              <p className="text-sm font-semibold text-[#f6d79b]">GPay</p>
+                              <p className="text-xs text-[#d6bd90]">Scan the QR or send to UPI ID. Amount shown below.</p>
+                              <p className="mt-1 inline-flex rounded-full border border-[#87642d]/60 bg-[#1b140b] px-2 py-0.5 text-[11px] font-semibold text-[#f2cf88]">
+                                Amount to Pay: {gpayAmountLabel}
+                              </p>
+                              <img
+                                src={premiumQrImage}
+                                alt="GPay QR"
+                                className="mt-2 h-40 w-40 rounded-xl border border-[#87642d]/60 object-contain shadow-[0_0_18px_rgba(245,210,138,0.25)]"
+                              />
+                              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#86642b]/60 bg-[#150f08] px-3 py-2">
+                                <span className="text-sm font-semibold text-[#ffe4ab]">{gpayUpiId}</span>
+                                <button
+                                  type="button"
+                                  onClick={copyGpayAddress}
+                                  className="ml-auto rounded-md border border-[#9d7230] bg-[#241809] px-2.5 py-1 text-xs font-semibold text-[#f0cd87] transition hover:brightness-110"
+                                >
+                                  {gpayCopied ? "Copied" : "Copy"}
+                                </button>
+                              </div>
+                              <form onSubmit={submitPremiumTransaction} className="mt-2 w-full space-y-2.5 rounded-lg border border-[#87642d]/55 bg-[#140e08]/90 p-3">
+                                <label htmlFor="premium-gpay-transaction-id" className="block text-xs font-semibold uppercase tracking-[0.08em] text-[#e6c985]">
+                                  Enter Transaction ID:
+                                </label>
+                                <p>
+                                  <span className={NO_REFUND_BADGE_CLASS}>No refund after payment submission</span>
+                                </p>
+                                <input
+                                  id="premium-gpay-transaction-id"
+                                  type="text"
+                                  value={premiumTransactionId}
+                                  onChange={(event) => {
+                                    setPremiumTransactionId(event.target.value);
+                                    if (premiumSubmissionError) setPremiumSubmissionError("");
+                                  }}
+                                  placeholder="e.g. GPay-4DF667A"
+                                  autoComplete="off"
+                                  className="w-full rounded-md border border-[#8d6830]/70 bg-black/30 px-3 py-2 text-sm text-[#f6d79b] outline-none transition placeholder:text-[#aa9469]/75 focus:border-[#d5ad5f]"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={isPremiumSubmitting || hasPendingPremiumSubmission}
+                                  className="rounded-lg border border-[#a77c33] bg-[linear-gradient(120deg,#2a1a08,#120c06)] px-4 py-2 text-sm font-semibold text-[#f5d593] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-65"
+                                >
+                                  {hasPendingPremiumSubmission ? "Already Pending" : isPremiumSubmitting ? "Submitting..." : "Submit"}
+                                </button>
+                                {premiumSubmissionError ? (
+                                  <p className="text-xs text-[#ffc9c9]">{premiumSubmissionError}</p>
+                                ) : null}
+                                {premiumSubmissionInfo ? (
+                                  <p className="text-xs text-[#e6c985]">{premiumSubmissionInfo}</p>
+                                ) : null}
+                              </form>
                             </motion.div>
-                          ) : selectedPremiumPayment === "paypal" ? (
-                            <motion.div
-                              key="premium-checkout-paypal"
-                              initial={{ opacity: 0, y: 12, filter: "blur(2px)" }}
-                              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                              exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
-                              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                            >
+                            ) : selectedPremiumPayment === "paypal" ? (
+                              <motion.div
+                                key="premium-checkout-paypal"
+                                initial={{ opacity: 0, y: 12, filter: "blur(2px)" }}
+                                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                                exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
+                                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                              >
                               <p className="text-sm font-semibold text-[#f6d79b]">PayPal Address</p>
                               <p className="mt-1 inline-flex rounded-full border border-[#87642d]/60 bg-[#1b140b] px-2 py-0.5 text-[11px] font-semibold text-[#f2cf88]">
                                 Amount to Pay: {paypalAmountLabel}
@@ -2796,20 +3187,10 @@ export default function InfoPage({ pageKey, onBack, onAuthRefresh }) {
                                 ) : null}
                               </form>
                             </motion.div>
-                          ) : (
-                            <motion.p
-                              key="premium-checkout-select"
-                              initial={{ opacity: 0, y: 8 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -6 }}
-                              transition={{ duration: 0.22 }}
-                              className="text-sm text-[#d6bd90]"
-                            >
-                              Choose a payment method above to continue.
-                            </motion.p>
-                          )}
-                        </AnimatePresence>
-                      </div>
+                            ) : null}
+                          </AnimatePresence>
+                        </div>
+                      ) : null}
                     </motion.section>
                   </motion.div>
                 ) : null}

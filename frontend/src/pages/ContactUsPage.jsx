@@ -212,10 +212,10 @@ export default function ContactUsPage({ onBack }) {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-          className="mx-auto grid w-full gap-4 rounded-2xl border border-[#8f6a25]/45 bg-[linear-gradient(155deg,rgba(7,7,9,0.97),rgba(22,16,9,0.96))] p-3 shadow-[0_0_24px_rgba(176,128,42,0.2)] sm:p-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]"
+          className="mx-auto grid w-full gap-4 rounded-2xl border border-[#8f6a25]/45 bg-[radial-gradient(circle_at_top,rgba(49,33,14,0.65),rgba(8,7,6,0.96))] p-3 shadow-[0_24px_80px_rgba(0,0,0,0.55)] ring-1 ring-white/10 sm:p-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]"
         >
           <section>
-            <h1 className="font-display text-[1.85rem] leading-tight text-[#f6d79b] sm:text-[2.2rem] md:text-[2.45rem]">Contact Us</h1>
+            <h1 className="font-display text-[1.85rem] leading-tight text-[#f6d79b] drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] sm:text-[2.2rem] md:text-[2.45rem]">Contact Us</h1>
             <p className="mt-1.5 text-sm text-[#ddc593]">Need help, report issue, or feedback? Reach us here.</p>
             <form onSubmit={submitForm} className="mt-4 grid gap-2.5" noValidate>
               <input
@@ -223,7 +223,7 @@ export default function ContactUsPage({ onBack }) {
                 value={form.hartsyName}
                 onChange={(event) => onFormChange("hartsyName", event.target.value)}
                 placeholder="Your Hartsy name"
-                className="h-12 w-full rounded-xl border border-[#8f6a25]/65 bg-black/35 px-3.5 py-2.5 text-[0.98rem] font-medium text-[#fff5dc] outline-none transition placeholder:text-[#d8c79f]/85 focus:border-[#f7dba3]"
+                className="h-12 w-full rounded-xl border border-[#8f6a25]/65 bg-[linear-gradient(180deg,rgba(18,14,9,0.9),rgba(7,6,4,0.92))] px-3.5 py-2.5 text-[0.98rem] font-medium text-[#fff5dc] outline-none shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition placeholder:text-[#d8c79f]/85 focus:border-[#f7dba3] focus:ring-2 focus:ring-[#f7d58b]/25"
                 autoComplete="name"
               />
               <input
@@ -231,7 +231,7 @@ export default function ContactUsPage({ onBack }) {
                 value={form.hartsyEmail}
                 onChange={(event) => onFormChange("hartsyEmail", event.target.value)}
                 placeholder="Hartsy email"
-                className="h-12 w-full rounded-xl border border-[#8f6a25]/65 bg-black/35 px-3.5 py-2.5 text-[0.98rem] font-medium text-[#fff5dc] outline-none transition placeholder:text-[#d8c79f]/85 focus:border-[#f7dba3]"
+                className="h-12 w-full rounded-xl border border-[#8f6a25]/65 bg-[linear-gradient(180deg,rgba(18,14,9,0.9),rgba(7,6,4,0.92))] px-3.5 py-2.5 text-[0.98rem] font-medium text-[#fff5dc] outline-none shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition placeholder:text-[#d8c79f]/85 focus:border-[#f7dba3] focus:ring-2 focus:ring-[#f7d58b]/25"
                 autoComplete="email"
               />
               <textarea
@@ -239,12 +239,12 @@ export default function ContactUsPage({ onBack }) {
                 value={form.message}
                 onChange={(event) => onFormChange("message", event.target.value)}
                 placeholder="Your message"
-                className="min-h-[146px] w-full resize-y rounded-xl border border-[#8f6a25]/65 bg-black/35 px-3.5 py-2.5 text-[0.98rem] font-medium text-[#fff5dc] outline-none transition placeholder:text-[#d8c79f]/85 focus:border-[#f7dba3]"
+                className="min-h-[146px] w-full resize-y rounded-xl border border-[#8f6a25]/65 bg-[linear-gradient(180deg,rgba(18,14,9,0.9),rgba(7,6,4,0.92))] px-3.5 py-2.5 text-[0.98rem] font-medium text-[#fff5dc] outline-none shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition placeholder:text-[#d8c79f]/85 focus:border-[#f7dba3] focus:ring-2 focus:ring-[#f7d58b]/25"
               />
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="mt-1 h-12 rounded-xl bg-gradient-to-r from-[#b99651] to-[#f1dea4] px-5 font-display text-[1.3rem] font-semibold leading-none tracking-tight text-[#2d1f08] transition hover:brightness-105 sm:text-[1.55rem] md:text-[1.75rem]"
+                className="mt-1 h-12 rounded-xl bg-gradient-to-r from-[#b99651] via-[#e8c77b] to-[#f6e2a9] px-5 font-display text-[1.3rem] font-semibold leading-none tracking-tight text-[#2d1f08] shadow-[0_18px_40px_rgba(245,210,138,0.28)] transition hover:brightness-105 hover:translate-y-[-1px] active:translate-y-[0px] sm:text-[1.55rem] md:text-[1.75rem]"
               >
                 {isSubmitting ? "Sending..." : "Send Message"}
               </button>
@@ -252,15 +252,9 @@ export default function ContactUsPage({ onBack }) {
           </section>
 
           <aside className="border-t border-[#8f6a25]/35 pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-1">
-            <div className="rounded-2xl border border-[#8f6a25]/35 bg-black/35 px-4 py-4 text-center">
+            <div className="rounded-2xl border border-[#8f6a25]/35 bg-[linear-gradient(160deg,rgba(16,12,8,0.92),rgba(6,5,4,0.95))] px-4 py-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
               <p className="text-xs uppercase tracking-[0.2em] text-[#f6d79b]">Support</p>
               <p className="mt-2 text-sm text-[#fff5dc]">teamhartsy@gmail.com</p>
-              <p className="mt-3 text-xs uppercase tracking-[0.2em] text-[#f6d79b]">Address</p>
-              <p className="mt-2 text-sm text-[#fff5dc]">
-                106 - Keshav Apartment,<br />
-                above Sankalp hospital,<br />
-                Mumbai (India) - 401303
-              </p>
             </div>
             <p className="mt-6 text-center font-display text-[2.1rem] font-semibold leading-[0.95] tracking-tight text-[#e2c989] sm:text-[2.45rem] md:text-[2.85rem]">Connect With Us</p>
             <div className="mt-5 text-center">
@@ -268,7 +262,7 @@ export default function ContactUsPage({ onBack }) {
                 href="https://www.instagram.com/bhavinmodhh/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mx-auto inline-flex h-[76px] w-[76px] items-center justify-center rounded-2xl border border-[#d8bb78]/35 text-[#f4e1b5] transition hover:border-[#e2c989] hover:shadow-[0_0_18px_rgba(226,201,137,0.42)]"
+                className="mx-auto inline-flex h-[76px] w-[76px] items-center justify-center rounded-2xl border border-[#d8bb78]/35 bg-[linear-gradient(140deg,rgba(15,12,9,0.8),rgba(8,7,5,0.95))] text-[#f4e1b5] shadow-[0_10px_24px_rgba(0,0,0,0.45)] transition hover:border-[#e2c989] hover:shadow-[0_0_20px_rgba(226,201,137,0.5)]"
                 aria-label="Open Instagram"
               >
                 <svg width="42" height="42" viewBox="0 0 24 24" fill="none" aria-hidden="true">

@@ -63,6 +63,7 @@ export default function SiteFooter({ onOpenPage, flat = false }) {
           <div className="mt-3 flex flex-col items-center gap-2 text-[13px] leading-5 text-[rgba(255,255,255,0.6)] sm:text-sm">
             <button type="button" onClick={() => openPage("privacy-policy")} className="whitespace-normal transition-colors duration-200 hover:text-white">Privacy Policy</button>
             <button type="button" onClick={() => openPage("terms-of-service")} className="whitespace-normal transition-colors duration-200 hover:text-white">Terms of Service</button>
+            <button type="button" onClick={() => openPage("refund-cancellation-policy")} className="whitespace-normal transition-colors duration-200 hover:text-white">Refund & Cancellation Policy</button>
             <button type="button" onClick={() => openPage("contact-us")} className="whitespace-normal transition-colors duration-200 hover:text-white">Contact Us</button>
           </div>
         </motion.div>

@@ -180,7 +180,7 @@ def payu_payment_success_view(request):
 
     if payment_for == "premium":
         billing_cycle = udf2_value if udf2_value in {"monthly", "annual"} else "monthly"
-        amount_expected = 99 if billing_cycle == "monthly" else 899
+        amount_expected = 129 if billing_cycle == "monthly" else 899
     else:
         plan_key = udf2_value
         if plan_key not in BoostPaymentSubmission.PLAN_AMOUNTS:
@@ -281,7 +281,7 @@ def payu_payment_initiate_view(request):
         billing_cycle = str(request.data.get("billing_cycle") or "monthly").strip().lower()
         if billing_cycle not in {"monthly", "annual"}:
             return Response({"detail": "Invalid billing cycle."}, status=status.HTTP_400_BAD_REQUEST)
-        amount_inr = 99 if billing_cycle == "monthly" else 899
+        amount_inr = 129 if billing_cycle == "monthly" else 899
         productinfo = f"Hartsy Premium ({billing_cycle})"
         udf2 = billing_cycle
     else:
@@ -796,13 +796,74 @@ def contact_support_view(request):
         f"Description:\n{description}\n"
     )
 
-    sent = send_mail(
-        subject=subject,
-        message=message,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[recipient_email],
-        fail_silently=True,
-    )
+    html_message = f"""
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Hartsy Contact Form</title>
+    </head>
+    <body style="margin:0;padding:0;background:#0b0b0f;font-family:'DM Sans',Segoe UI,Arial,sans-serif;">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:linear-gradient(160deg,#0b0b0f,#13111a);padding:28px 16px;">
+            <tr>
+                <td align="center">
+                    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;background:#120f1a;border:1px solid rgba(247,213,139,0.25);border-radius:20px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,0.45);">
+                        <tr>
+                            <td style="padding:22px 26px;background:linear-gradient(140deg,#2b1d11,#15111f);border-bottom:1px solid rgba(247,213,139,0.18);">
+                                <div style="font-size:30px;letter-spacing:0.5px;font-weight:700;color:#f7d58b;">Hartsy</div>
+                                <div style="margin-top:6px;font-size:12px;letter-spacing:0.22em;text-transform:uppercase;color:#d6b879;">Contact Form</div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding:24px 26px;color:#f3ecdf;">
+                                <p style="margin:0 0 10px;font-size:15px;color:#fff1d6;">New contact form submission from Hartsy app.</p>
+                                <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
+                                    <tr>
+                                        <td style="padding:8px 0;font-size:13px;color:#d2c2a2;">Form Name</td>
+                                        <td style="padding:8px 0;font-size:14px;font-weight:600;color:#fff1d6;">{submitted_name or 'Not provided'}</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding:8px 0;font-size:13px;color:#d2c2a2;">Form Email</td>
+                                        <td style="padding:8px 0;font-size:14px;font-weight:600;color:#fff1d6;">{submitted_email or 'Not provided'}</td>
+                                    </tr>
+                                </table>
+                                <div style="margin:16px 0;padding:14px 16px;border-radius:14px;background:rgba(247,213,139,0.08);border:1px solid rgba(247,213,139,0.2);">
+                                    <div style="font-size:12px;letter-spacing:0.2em;text-transform:uppercase;color:#f7d58b;">Message</div>
+                                    <p style="margin:8px 0 0;font-size:14px;line-height:1.6;color:#f9f1df;">{submitted_message or description}</p>
+                                </div>
+                                <div style="margin-top:18px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);">
+                                    <div style="font-size:12px;letter-spacing:0.2em;text-transform:uppercase;color:#cbb58d;">Authenticated User</div>
+                                    <p style="margin:8px 0 0;font-size:14px;color:#fff1d6;">{user_name} &middot; {user_email or 'Not provided'}</p>
+                                    <p style="margin:8px 0 0;font-size:13px;color:#d2c2a2;">Title: {title}</p>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding:14px 26px;border-top:1px solid rgba(247,213,139,0.18);background:#0f0d15;">
+                                <p style="margin:0;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#8c7a57;">Hartsy Support</p>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+    </body>
+</html>
+"""
+
+    try:
+        email_message = EmailMultiAlternatives(
+            subject=subject,
+            body=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[recipient_email],
+        )
+        email_message.attach_alternative(html_message, "text/html")
+        sent = email_message.send(fail_silently=False)
+    except Exception:
+        logger.exception("Contact form email send failed")
+        sent = 0
 
     if not sent:
         return Response(
@@ -1600,7 +1661,7 @@ def razorpay_order_create_view(request):
             if billing_cycle not in {"monthly", "annual"}:
                 return Response({"detail": "Invalid billing cycle."}, status=status.HTTP_400_BAD_REQUEST)
 
-            amount_inr = 99 if billing_cycle == "monthly" else 899
+            amount_inr = 129 if billing_cycle == "monthly" else 899
             receipt = f"premium_{request.user.id}_{timezone.now().strftime('%Y%m%d%H%M%S')}"
             order = _razorpay_create_order(
                 amount_paise=amount_inr * 100,
@@ -1690,7 +1751,7 @@ def razorpay_payment_verify_view(request):
             if PremiumPaymentSubmission.objects.filter(transaction_id__iexact=payment_id).exists():
                 return Response({"detail": "This Razorpay payment is already submitted."}, status=status.HTTP_400_BAD_REQUEST)
 
-            amount_inr = 99 if billing_cycle == "monthly" else 899
+            amount_inr = 129 if billing_cycle == "monthly" else 899
             submission = PremiumPaymentSubmission.objects.create(
                 user=request.user,
                 payment_method="razorpay",
@@ -1777,7 +1838,7 @@ def premium_payment_submission_view(request):
     serializer.is_valid(raise_exception=True)
 
     billing_cycle = serializer.validated_data["billing_cycle"]
-    amount_inr = 99 if billing_cycle == "monthly" else 899
+    amount_inr = 129 if billing_cycle == "monthly" else 899
     transaction_id = serializer.validated_data["transaction_id"]
 
     has_active_premium = _sync_user_premium_membership(request.user)

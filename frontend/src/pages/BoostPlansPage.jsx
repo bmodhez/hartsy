@@ -91,15 +91,17 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
   const [selectedPlanKey, setSelectedPlanKey] = useState("");
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("payu");
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentCopied, setPaymentCopied] = useState(false);
   const [transactionId, setTransactionId] = useState("");
   const [transactionError, setTransactionError] = useState("");
   const [transactionSubmitted, setTransactionSubmitted] = useState(false);
   const [isSubmittingTransaction, setIsSubmittingTransaction] = useState(false);
+  const [showBoostTimingNotice, setShowBoostTimingNotice] = useState(false);
   const [boostApprovalNotice, setBoostApprovalNotice] = useState(null);
   const [activeBoost, setActiveBoost] = useState(null);
   const handledBoostNoticeIdsRef = useRef(new Set());
+  const boostTimingNoticeTimerRef = useRef(null);
 
   const selectedPlan = useMemo(
     () => BOOST_PLANS.find((plan) => plan.key === selectedPlanKey) || null,
@@ -109,12 +111,12 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
   const selectedPlanPaymentAmount =
     paymentMethod === "paypal" ? selectedPlan?.paypalPrice || selectedPlan?.price : selectedPlan?.price;
 
-  const payuUpiId = "mailbhavin12@oksbi";
+  const gpayUpiId = "mailbhavin12@oksbi";
   const paypalHandle = "@BhaviinModh";
 
   const openConfirmForPlan = (plan) => {
     setSelectedPlanKey(plan.key);
-    setPaymentMethod("payu");
+    setPaymentMethod("");
     setPaymentCopied(false);
     setTransactionId("");
     setTransactionError("");
@@ -131,15 +133,23 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
     setIsPaymentOpen(false);
     setPaymentCopied(false);
     setTransactionError("");
+    setShowBoostTimingNotice(false);
   };
 
   const proceedToPayment = () => {
     setIsConfirmOpen(false);
     setIsPaymentOpen(true);
+    setShowBoostTimingNotice(true);
+    if (boostTimingNoticeTimerRef.current) {
+      window.clearTimeout(boostTimingNoticeTimerRef.current);
+    }
+    boostTimingNoticeTimerRef.current = window.setTimeout(() => {
+      setShowBoostTimingNotice(false);
+    }, 4000);
   };
 
   const copyPaymentId = async () => {
-    const content = paymentMethod === "paypal" ? paypalHandle : payuUpiId;
+    const content = paymentMethod === "paypal" ? paypalHandle : gpayUpiId;
     try {
       await navigator.clipboard.writeText(content);
       setPaymentCopied(true);
@@ -253,6 +263,9 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
     return () => {
       isMounted = false;
       window.clearInterval(intervalId);
+      if (boostTimingNoticeTimerRef.current) {
+        window.clearTimeout(boostTimingNoticeTimerRef.current);
+      }
     };
   }, []);
 
@@ -285,7 +298,7 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
           "X-CSRFToken": csrfToken,
         },
         body: JSON.stringify({
-          payment_method: paymentMethod,
+          payment_method: paymentMethod === "gpay" ? "payu" : "paypal",
           plan_key: selectedPlan.key,
           transaction_id: normalizedTransactionId,
         }),
@@ -302,53 +315,6 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
     } catch (err) {
       setTransactionError(err.message || "Unable to submit boost payment right now.");
       setTransactionSubmitted(false);
-    } finally {
-      setIsSubmittingTransaction(false);
-    }
-  };
-
-  const openPayuPayment = async () => {
-    if (!selectedPlan?.key) return;
-    setTransactionError("");
-    setIsSubmittingTransaction(true);
-
-    try {
-      const csrfToken = await ensureCsrfToken();
-      const response = await fetch(`${API_BASE}/accounts/payments/payu/initiate/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
-        },
-        credentials: "include",
-        body: JSON.stringify({
-          payment_for: "boost",
-          plan_key: selectedPlan.key,
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(typeof data?.detail === "string" ? data.detail : "Unable to initiate PayU payment.");
-      }
-
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = String(data?.action || "");
-
-      const fields = data?.fields || {};
-      Object.entries(fields).forEach(([key, value]) => {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = key;
-        input.value = String(value ?? "");
-        form.appendChild(input);
-      });
-
-      document.body.appendChild(form);
-      form.submit();
-    } catch (err) {
-      setTransactionError(String(err?.message || "").trim() || "Unable to initiate PayU payment.");
     } finally {
       setIsSubmittingTransaction(false);
     }
@@ -635,21 +601,35 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
                   </button>
                 </div>
 
+                {showBoostTimingNotice ? (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.22 }}
+                    className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/55 backdrop-blur-sm"
+                  >
+                    <div className="max-w-md rounded-xl border border-[#f5d28a]/70 bg-[#2a200d]/95 px-4 py-3 text-center text-xs text-[#f5d28a] shadow-[0_0_18px_rgba(245,210,138,0.25)]">
+                      Your boost perks will get approved on working times i.e 9:00 AM - 10 PM*
+                    </div>
+                  </motion.div>
+                ) : null}
+
                 <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-1.5">
                   <button
                     type="button"
                     onClick={() => {
-                      setPaymentMethod("payu");
+                      setPaymentMethod("gpay");
                       setPaymentCopied(false);
                       setTransactionError("");
                     }}
                     className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                      paymentMethod === "payu"
+                      paymentMethod === "gpay"
                         ? "border-[#0ab0ff]/65 bg-[#0ab0ff]/16 text-[#cfeeff]"
                         : "border-white/15 bg-transparent text-white/70 hover:bg-white/[0.06]"
                     }`}
                   >
-                    PayU
+                    GPay
                   </button>
                   <button
                     type="button"
@@ -668,40 +648,40 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
                   </button>
                 </div>
 
-                <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                  {paymentMethod === "payu" ? (
-                    <div className="flex flex-col items-center gap-3 py-2 text-center">
-                      <p className="text-sm font-semibold text-[#0ab0ff]">PayU</p>
-                      <p className="text-xs text-white/70">Pay securely with PayU. Amount shown below.</p>
-                      <button
-                        type="button"
-                        onClick={openPayuPayment}
-                        disabled={isSubmittingTransaction}
-                        className="mt-2 rounded-lg border border-[#0ab0ff]/40 bg-[#0ab0ff]/15 px-5 py-2.5 text-sm font-semibold text-[#cfeeff] transition hover:bg-[#0ab0ff]/25 disabled:opacity-60"
-                      >
-                        {isSubmittingTransaction ? "Initiating..." : `Pay ${selectedPlanPaymentAmount}/-`}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="rounded-lg border border-[#f5d28a]/35 bg-[#f5d28a]/10 px-3 py-3 text-center">
-                      <p className="text-[11px] uppercase tracking-[0.12em] text-[#f5d28a]">PayPal Handle</p>
-                      <p className="mt-1 text-sm font-semibold text-white">{paypalHandle}</p>
-                      <p className="mt-2 text-[11px] uppercase tracking-[0.12em] text-[#f5d28a]">Amount</p>
-                      <p className="mt-1 text-sm font-semibold text-white">{selectedPlan?.paypalPrice || "$0.00"}</p>
-                    </div>
-                  )}
-                </div>
-
-                {paymentMethod === "paypal" ? (
+                {paymentMethod ? (
                   <>
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={copyPaymentId}
-                        className="rounded-lg border border-white/20 bg-white/[0.05] px-3 py-2 text-sm font-semibold text-white/85 transition hover:bg-white/[0.1]"
-                      >
-                        {paymentCopied ? "Copied" : "Copy PayPal"}
-                      </button>
+                    <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                      {paymentMethod === "gpay" ? (
+                        <div className="flex flex-col items-center gap-3 py-2 text-center">
+                          <p className="text-sm font-semibold text-[#0ab0ff]">GPay</p>
+                          <p className="text-xs text-white/70">Scan the QR or send to UPI ID. Amount shown below.</p>
+                          <p className="mt-1 inline-flex rounded-full border border-[#0ab0ff]/45 bg-[#0ab0ff]/12 px-2 py-0.5 text-[11px] font-semibold text-[#cfeeff]">
+                            Amount to Pay: {selectedPlan?.price}
+                          </p>
+                          <img
+                            src={selectedPlanQrImage}
+                            alt="GPay QR"
+                            className="mt-2 h-36 w-36 rounded-xl border border-white/15 object-contain shadow-[0_0_18px_rgba(10,176,255,0.2)]"
+                          />
+                          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-black/30 px-3 py-2">
+                            <span className="text-sm font-semibold text-white/90">{gpayUpiId}</span>
+                            <button
+                              type="button"
+                              onClick={copyPaymentId}
+                              className="ml-auto rounded-md border border-white/25 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/80 transition hover:bg-white/10"
+                            >
+                              {paymentCopied ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-[#f5d28a]/35 bg-[#f5d28a]/10 px-3 py-3 text-center">
+                          <p className="text-[11px] uppercase tracking-[0.12em] text-[#f5d28a]">PayPal Handle</p>
+                          <p className="mt-1 text-sm font-semibold text-white">{paypalHandle}</p>
+                          <p className="mt-2 text-[11px] uppercase tracking-[0.12em] text-[#f5d28a]">Amount</p>
+                          <p className="mt-1 text-sm font-semibold text-white">{selectedPlan?.paypalPrice || "$0.00"}</p>
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
@@ -736,9 +716,7 @@ export default function BoostPlansPage({ onBack, onOpenPremium, onOpenHome }) {
                       {transactionError ? <p className="mt-2 text-sm text-[#ff9f9f]">{transactionError}</p> : null}
                     </div>
                   </>
-                ) : (
-                  transactionError ? <p className="mt-3 text-center text-sm text-[#ff9f9f]">{transactionError}</p> : null
-                )}
+                ) : null}
 
                 {transactionSubmitted ? (
                   <p className="mt-3 rounded-lg border border-[#34d399]/45 bg-[#34d399]/12 px-3 py-2 text-sm text-[#b9f6df]">

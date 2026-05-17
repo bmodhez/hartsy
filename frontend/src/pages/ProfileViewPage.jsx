@@ -183,7 +183,6 @@ export default function ProfileViewPage({ profileId, profileSlug, onBack, onLogo
   const [photoSlideDirection, setPhotoSlideDirection] = useState(1);
   const celebrationTimerRef = useRef(null);
   const matchSoundRef = useRef(null);
-  const profileViewLoggedRef = useRef(0);
 
   const isOwnProfileView =
     Number(currentUserId || 0) > 0 && Number(profile?.user_id || 0) > 0 && Number(currentUserId) === Number(profile?.user_id);
@@ -402,32 +401,6 @@ export default function ProfileViewPage({ profileId, profileSlug, onBack, onLogo
       controller.abort();
     };
   }, [profileId, profileSlug, onLogout]);
-
-  useEffect(() => {
-    const targetId = Number(profile?.user_id || 0);
-    if (!targetId || isOwnProfileView) return;
-    if (profileViewLoggedRef.current === targetId) return;
-
-    profileViewLoggedRef.current = targetId;
-    const recordView = async () => {
-      const csrfToken = getCookieValue("csrftoken");
-      try {
-        await fetch(`${API_BASE}/matching/profile-views/`, {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-            ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
-          },
-          body: JSON.stringify({ viewed_user_id: targetId }),
-        });
-      } catch {
-        // Ignore view tracking failures.
-      }
-    };
-
-    recordView();
-  }, [profile?.user_id, isOwnProfileView]);
 
   useEffect(() => {
     return () => {
